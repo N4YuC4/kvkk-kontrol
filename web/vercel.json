@@ -14,7 +14,7 @@
       "destination": "/api/index?path=$1"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|favicon\\.).*)",
       "destination": "/index.html"
     }
   ]
