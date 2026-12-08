@@ -47,7 +47,7 @@ describe('kvkkApi service', () => {
   });
 
   it('normalizes API base URL override and strips trailing slashes', () => {
-    expect(getApiBaseUrl('https://kvkk-kontrol-api.vercel.app///')).toBe('https://kvkk-kontrol-api.vercel.app');
+    expect(getApiBaseUrl('https://example.invalid///')).toBe('https://example.invalid');
   });
 
   it('fetches health and metadata endpoints', async () => {

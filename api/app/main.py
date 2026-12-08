@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hmac
+import os
 from functools import lru_cache
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from .inference import MAX_LENGTH, MODEL_NAME, QUANTIZATION, KVKKClassifier
@@ -20,15 +22,38 @@ from .schemas import (
     PredictResponse,
 )
 
+DEFAULT_ALLOWED_ORIGIN = "https://kvkk-kontrol.vercel.app"
+
+
+def _get_allowed_origins() -> list[str]:
+    raw = os.getenv("ALLOWED_ORIGINS", DEFAULT_ALLOWED_ORIGIN)
+    origins = [item.strip() for item in raw.split(",") if item.strip()]
+    return origins or [DEFAULT_ALLOWED_ORIGIN]
+
+
+def verify_internal_key(
+    x_internal_key: str | None = Header(default=None, alias="X-Internal-Key"),
+) -> None:
+    """Enforce shared internal API key when API_INTERNAL_KEY is configured."""
+    expected = os.getenv("API_INTERNAL_KEY", "").strip()
+    if not expected:
+        return
+    if not x_internal_key or not hmac.compare_digest(
+        x_internal_key.encode("utf-8"), expected.encode("utf-8")
+    ):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
 app = FastAPI(
     title="KVKK X-Ray Inference API",
     version="1.0.0",
     description="24-label Turkish KVKK personal data classifier powered by DistilBERT INT8 ONNX.",
+    dependencies=[Depends(verify_internal_key)],
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_get_allowed_origins(),
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],

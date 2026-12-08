@@ -2,18 +2,16 @@
 
 **KVKK Kontrol**, paylaşmadan önce Türkçe metinlerdeki **6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK)** kapsamındaki kişisel verileri (**Madde 5**) ve özel nitelikli verileri (**Madde 6**) tespit eden, risk düzeyini özetleyen ve tek tıkla maskeleyen bir ön kontrol web uygulamasıdır.
 
-Uygulama; 24 kategorili nicemlenmiş **INT8 ONNX** çıkarım servisi (`kvkk-kontrol-api`) ile kullanıcı metni odaklı, sade Türkçe React/TypeScript arayüzünden (`kvkk-kontrol`) oluşur.
+Uygulama; 24 kategorili nicemlenmiş **INT8 ONNX** çıkarım servisi (`api/`, sunucu tarafı `/api/*` proxy arkasında) ile kullanıcı metni odaklı, sade Türkçe React/TypeScript arayüzünden (`kvkk-kontrol`) oluşur.
 
 ---
 
 ## Canlı Bağlantılar
 
-| Bileşen | Bağlantı / Proje | URL |
+| Bileşen | Bağlantı / Erişim | Adres |
 | --- | --- | --- |
-| **Web Uygulaması** | `kvkk-kontrol` (Vercel) | https://kvkk-kontrol.vercel.app |
-| **Çıkarım API Servisi** | `kvkk-kontrol-api` (Vercel) | https://kvkk-kontrol-api.vercel.app |
-| **API Sağlık Kontrolü** | `kvkk-kontrol-api` | https://kvkk-kontrol-api.vercel.app/health |
-| **Kategori & Profil Metaverisi** | `kvkk-kontrol-api` | https://kvkk-kontrol-api.vercel.app/metadata |
+| **Web Uygulaması** | Vercel (`kvkk-kontrol`) | https://kvkk-kontrol.vercel.app |
+| **Aynı Kaynak API Proxy** | Sunucu tarafı korumalı (`/api/*`) | `https://kvkk-kontrol.vercel.app/api/health` |
 | **GitHub Deposu** | `N4YuC4/kvkk-kontrol` | https://github.com/N4YuC4/kvkk-kontrol |
 
 ---
@@ -28,39 +26,41 @@ Uygulama; 24 kategorili nicemlenmiş **INT8 ONNX** çıkarım servisi (`kvkk-kon
 
 ---
 
-## Sistem Mimarisi (2 Ayrı Vercel Dağıtımı)
+## Sistem Mimarisi (Korumalı API + Same-Origin `/api/*` Proxy)
 
-Python çıkarım bağımlılıkları ile React/Vite statik ön yüzünü birbirinden izole etmek için iki ayrı Vercel projesi kullanılır:
+Python çıkarım bağımlılıkları ile React/Vite ön yüzünü birbirinden izole etmek için iki ayrı servis kullanılır; çıkarım API'si doğrudan anonim erişime kapalıdır ve yalnızca sunucu tarafı `API_INTERNAL_KEY` gizli anahtarıyla kimlik doğrulaması yapan same-origin `/api/*` proxy (`web/api/index.ts`) üzerinden erişilir:
 
 ```text
 03-web-gelistirme-yapay-zeka/
-├── api/                          # Vercel Projesi 1: kvkk-kontrol-api (Python 3.12 + Fluid Compute)
+├── api/                          # Özel Çıkarım API Servisi (Python 3.12 + Fluid Compute + X-Internal-Key)
 │   ├── app/
-│   │   ├── main.py               # FastAPI giriş noktası, CORS ve uç noktalar
+│   │   ├── main.py               # FastAPI giriş noktası, X-Internal-Key koruması & sıkılaştırılmış CORS
 │   │   ├── inference.py          # ONNX Runtime INT8 çıkarım ve belge risk puanlama motoru
 │   │   ├── labels.py             # 24 KVKK kategorisi, Madde 5/6 düzeyi & hassasiyet profilleri
 │   │   ├── segmenter.py          # Genel Türkçe fonotaktik & yapısal cümle bölümleyici
 │   │   └── schemas.py            # Pydantic istek/yanıt modelleri
 │   ├── model/                    # kvkk_distilbert_int8.onnx (65.41 MiB), tokenizer.json, thresholds.json
-│   ├── tests/                    # pytest birim ve API testleri
+│   ├── tests/                    # pytest birim, güvenlik ve API testleri
 │   ├── pyproject.toml            # Hafif bağımlılıklar (fastapi, onnxruntime, tokenizers, numpy, pydantic)
 │   └── vercel.json               # Fluid Compute & 60s maxDuration yapılandırması
 │
-├── web/                          # Vercel Projesi 2: kvkk-kontrol (Vite + React + TypeScript)
+├── web/                          # Vercel Projesi: kvkk-kontrol (Vite + React + TypeScript + /api/* Proxy)
+│   ├── api/
+│   │   └── index.ts              # Same-origin sunucu tarafı proxy (API_BASE_URL + API_INTERNAL_KEY + allowlist)
 │   ├── src/
 │   │   ├── types/kvkk.ts         # API & arayüz ortak TypeScript sözleşmeleri
 │   │   ├── lib/
 │   │   │   ├── segmenter.ts      # İstemci tarafı genel Türkçe fonotaktik & yapısal cümle bölümleyici
 │   │   │   ├── redactor.ts       # İki modlu KVKK maskeleyici (smart / sentence)
 │   │   │   ├── storage.ts        # LocalStorage Tarama Geçmişi, ayarlar ve JSON/MD dışa aktarım
-│   │   │   └── __tests__/        # Vitest + jsdom birim testleri
-│   │   ├── services/kvkkApi.ts   # Zaman aşımı, yeniden deneme ve >50K karakter chunk destekli API istemcisi
+│   │   │   └── __tests__/        # Vitest + jsdom birim ve proxy testleri
+│   │   ├── services/kvkkApi.ts   # Same-origin `/api` istemcisi (zaman aşımı, yeniden deneme, >50K parçalama)
 │   │   ├── data/presets.ts       # 5 örnek Türkçe senaryo ("Örnek dene" menüsü)
 │   │   ├── hooks/                # useKvkkWorkspace.ts, useTheme.ts
 │   │   └── components/           # TopBar, DocumentPane, RiskInspectorPane, AuditVaultDrawer, ThresholdDrawer, ModelInfoModal
-│   ├── .env.example              # Ortam değişkeni şablonu
-│   ├── .env.production           # Canlı API URL'si (VITE_API_BASE_URL)
-│   └── vercel.json               # Vite çıktı dizini & SPA yönlendirme kuralı
+│   ├── .env.example              # Ortam değişkeni şablonu (VITE_API_BASE_URL=/api)
+│   ├── .env.production           # Production API yolu (VITE_API_BASE_URL=/api)
+│   └── vercel.json               # /api/* sunucu fonksiyonu ve SPA yönlendirme kuralları
 │
 └── docs/
     ├── screenshot.png            # Aydınlık mod canlı tarama ekran görüntüsü
@@ -94,7 +94,7 @@ Python çıkarım bağımlılıkları ile React/Vite statik ön yüzünü birbir
 | **Çıkarım Motoru** | ONNX Runtime (`kvkk_distilbert_int8.onnx` — 65.41 MiB), Hugging Face `tokenizers`, NumPy |
 | **Backend Test** | pytest |
 | **Veri Saklama** | Tarayıcı `LocalStorage` (`kvkk_xray_vault_v1`, `kvkk_xray_settings_v1`, `kvkk_theme`) |
-| **Dağıtım** | Vercel (`kvkk-kontrol-api` & `kvkk-kontrol`) |
+| **Dağıtım** | Vercel (`kvkk-kontrol` web + `/api/*` sunucu proxy & korumalı çıkarım servisi) |
 
 ---
 
@@ -137,7 +137,7 @@ Backend testleri:
 ../.venv/bin/python -m pytest
 ```
 
-Yerel API'ye bağlanmak için `web/.env.local` dosyasında `VITE_API_BASE_URL=http://localhost:8000` tanımlanabilir.
+Yerel geliştirmede `web/.env.local` dosyasında `API_BASE_URL=http://127.0.0.1:8000` (ve gerekiyorsa `API_INTERNAL_KEY`) tanımlandığında Vite geliştirme sunucusu `/api/*` isteklerini yerel FastAPI servisine yönlendirir. Production ortamında `API_BASE_URL` ve `API_INTERNAL_KEY` yalnızca sunucu ortam değişkeni olarak saklanır; tarayıcı paketine gömülmez.
 
 ---
 

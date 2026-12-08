@@ -11,7 +11,7 @@ import type {
   SensitivityProfile,
 } from '../types/kvkk';
 
-const DEFAULT_API_BASE_URL = 'https://kvkk-kontrol-api.vercel.app';
+const DEFAULT_API_BASE_URL = '/api';
 const MAX_BATCH_SIZE = 64;
 const MAX_ANALYZE_CHARS = 50000;
 const DEFAULT_TIMEOUT_MS = 25000;

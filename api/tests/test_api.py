@@ -46,8 +46,9 @@ def test_metadata_endpoint() -> None:
     assert all(c["article"] == "Madde 5" for c in genel)
 
 
-def test_cors_headers_present() -> None:
-    res = client.options(
+def test_cors_allowed_and_disallowed_origins(monkeypatch) -> None:
+    monkeypatch.setenv("API_INTERNAL_KEY", "unit-test-key")
+    allowed = client.options(
         "/predict",
         headers={
             "Origin": "https://kvkk-kontrol.vercel.app",
@@ -55,8 +56,50 @@ def test_cors_headers_present() -> None:
             "Access-Control-Request-Headers": "Content-Type",
         },
     )
+    assert allowed.status_code == 200
+    assert allowed.headers.get("access-control-allow-origin") == "https://kvkk-kontrol.vercel.app"
+
+    disallowed = client.options(
+        "/predict",
+        headers={
+            "Origin": "https://evil.example.com",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type",
+        },
+    )
+    assert disallowed.headers.get("access-control-allow-origin") is None
+
+
+def test_internal_key_unset_allows_dev_requests(monkeypatch) -> None:
+    monkeypatch.delenv("API_INTERNAL_KEY", raising=False)
+    res = client.get("/health")
     assert res.status_code == 200
-    assert res.headers.get("access-control-allow-origin") == "*"
+
+
+def test_internal_key_enforced_when_configured(monkeypatch) -> None:
+    monkeypatch.setenv("API_INTERNAL_KEY", "unit-test-key")
+
+    for method, path, body in (
+        ("GET", "/health", None),
+        ("GET", "/metadata", None),
+        ("POST", "/predict", {"text": "Merhaba"}),
+        ("POST", "/predict/batch", {"texts": ["Merhaba"]}),
+        ("POST", "/analyze-document", {"text": "Merhaba"}),
+    ):
+        missing = client.request(method, path, json=body)
+        assert missing.status_code == 401
+        assert missing.json() == {"detail": "Unauthorized"}
+
+        wrong = client.request(
+            method, path, json=body, headers={"X-Internal-Key": "wrong-key"}
+        )
+        assert wrong.status_code == 401
+        assert wrong.json() == {"detail": "Unauthorized"}
+
+        valid = client.request(
+            method, path, json=body, headers={"X-Internal-Key": "unit-test-key"}
+        )
+        assert valid.status_code == 200
 
 
 def test_predict_special_category_health_text() -> None:
