@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KVKK Kontrol — Kişisel Veri Tarama ve Maskeleme</title>
+    <meta
+      name="description"
+      content="Paylaşmadan önce Türkçe metinlerdeki kişisel verileri ve özel nitelikli bilgileri tespit edin, risk durumunu görün ve tek tıkla maskeleyin."
+    />
+    <meta name="theme-color" content="#FAF9F6" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('kvkk_theme');
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = saved === 'dark' || (saved !== 'light' && prefersDark);
+          document.documentElement.classList.toggle('dark', isDark);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#111110' : '#FAF9F6');
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#FAF9F6] text-[#141413] antialiased selection:bg-[#0F766E]/15 selection:text-[#0F766E] dark:bg-[#111110] dark:text-[#F3F1EC] dark:selection:bg-[#2DD4BF]/20 dark:selection:text-[#2DD4BF]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
