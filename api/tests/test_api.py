@@ -50,7 +50,7 @@ def test_cors_headers_present() -> None:
     res = client.options(
         "/predict",
         headers={
-            "Origin": "https://kvkk-xray-web.vercel.app",
+            "Origin": "https://kvkk-kontrol.vercel.app",
             "Access-Control-Request-Method": "POST",
             "Access-Control-Request-Headers": "Content-Type",
         },

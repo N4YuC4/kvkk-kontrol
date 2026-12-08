@@ -2,18 +2,19 @@
 
 **KVKK Kontrol**, paylaşmadan önce Türkçe metinlerdeki **6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK)** kapsamındaki kişisel verileri (**Madde 5**) ve özel nitelikli verileri (**Madde 6**) tespit eden, risk düzeyini özetleyen ve tek tıkla maskeleyen bir ön kontrol web uygulamasıdır.
 
-Uygulama; 24 kategorili nicemlenmiş **INT8 ONNX** çıkarım servisi (`kvkk-xray-api`) ile kullanıcı metni odaklı, sade Türkçe React/TypeScript arayüzünden (`kvkk-xray-web`) oluşur.
+Uygulama; 24 kategorili nicemlenmiş **INT8 ONNX** çıkarım servisi (`kvkk-kontrol-api`) ile kullanıcı metni odaklı, sade Türkçe React/TypeScript arayüzünden (`kvkk-kontrol`) oluşur.
 
 ---
 
 ## Canlı Bağlantılar
 
-| Bileşen | Vercel Projesi | Canlı URL |
+| Bileşen | Bağlantı / Proje | URL |
 | --- | --- | --- |
-| **Web Uygulaması** | `kvkk-xray-web` | https://kvkk-xray-web.vercel.app |
-| **Çıkarım API Servisi** | `kvkk-xray-api` | https://kvkk-xray-api.vercel.app |
-| **API Sağlık Kontrolü** | `kvkk-xray-api` | https://kvkk-xray-api.vercel.app/health |
-| **Kategori & Profil Metaverisi** | `kvkk-xray-api` | https://kvkk-xray-api.vercel.app/metadata |
+| **Web Uygulaması** | `kvkk-kontrol` (Vercel) | https://kvkk-kontrol.vercel.app |
+| **Çıkarım API Servisi** | `kvkk-kontrol-api` (Vercel) | https://kvkk-kontrol-api.vercel.app |
+| **API Sağlık Kontrolü** | `kvkk-kontrol-api` | https://kvkk-kontrol-api.vercel.app/health |
+| **Kategori & Profil Metaverisi** | `kvkk-kontrol-api` | https://kvkk-kontrol-api.vercel.app/metadata |
+| **GitHub Deposu** | `N4YuC4/kvkk-kontrol` | https://github.com/N4YuC4/kvkk-kontrol |
 
 ---
 
@@ -33,7 +34,7 @@ Python çıkarım bağımlılıkları ile React/Vite statik ön yüzünü birbir
 
 ```text
 03-web-gelistirme-yapay-zeka/
-├── api/                          # Vercel Projesi 1: kvkk-xray-api (Python 3.12 + Fluid Compute)
+├── api/                          # Vercel Projesi 1: kvkk-kontrol-api (Python 3.12 + Fluid Compute)
 │   ├── app/
 │   │   ├── main.py               # FastAPI giriş noktası, CORS ve uç noktalar
 │   │   ├── inference.py          # ONNX Runtime INT8 çıkarım ve belge risk puanlama motoru
@@ -45,7 +46,7 @@ Python çıkarım bağımlılıkları ile React/Vite statik ön yüzünü birbir
 │   ├── pyproject.toml            # Hafif bağımlılıklar (fastapi, onnxruntime, tokenizers, numpy, pydantic)
 │   └── vercel.json               # Fluid Compute & 60s maxDuration yapılandırması
 │
-├── web/                          # Vercel Projesi 2: kvkk-xray-web (Vite + React + TypeScript)
+├── web/                          # Vercel Projesi 2: kvkk-kontrol (Vite + React + TypeScript)
 │   ├── src/
 │   │   ├── types/kvkk.ts         # API & arayüz ortak TypeScript sözleşmeleri
 │   │   ├── lib/
@@ -93,7 +94,7 @@ Python çıkarım bağımlılıkları ile React/Vite statik ön yüzünü birbir
 | **Çıkarım Motoru** | ONNX Runtime (`kvkk_distilbert_int8.onnx` — 65.41 MiB), Hugging Face `tokenizers`, NumPy |
 | **Backend Test** | pytest |
 | **Veri Saklama** | Tarayıcı `LocalStorage` (`kvkk_xray_vault_v1`, `kvkk_xray_settings_v1`, `kvkk_theme`) |
-| **Dağıtım** | Vercel (`kvkk-xray-api` & `kvkk-xray-web`) |
+| **Dağıtım** | Vercel (`kvkk-kontrol-api` & `kvkk-kontrol`) |
 
 ---
 

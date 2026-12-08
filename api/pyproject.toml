@@ -1,5 +1,5 @@
 [project]
-name = "kvkk-xray-api"
+name = "kvkk-kontrol-api"
 version = "1.0.0"
 description = "FastAPI + ONNX Runtime INT8 inference API for 24-label Turkish KVKK classification"
 requires-python = ">=3.12"
