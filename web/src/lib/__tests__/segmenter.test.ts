@@ -79,7 +79,7 @@ describe('segmentTurkishText', () => {
       'Hayır. Bu mümkün değil.',
       'Doğum yılı 1987. Yeni kayıt açıldı.',
       'Burası yurt. İkinci cümle başlar.',
-      'Oldu. 2026 yılında tamamlanacak.',
+      'Her şey tamam oldu. 2026 yılında tamamlandı.',
       'İşlem oldu. 2026 yılında biter.',
     ].join(' ');
     const segments = segmentTurkishText(text);
@@ -92,8 +92,8 @@ describe('segmentTurkishText', () => {
       'Yeni kayıt açıldı.',
       'Burası yurt.',
       'İkinci cümle başlar.',
-      'Oldu.',
-      '2026 yılında tamamlanacak.',
+      'Her şey tamam oldu.',
+      '2026 yılında tamamlandı.',
       'İşlem oldu.',
       '2026 yılında biter.',
     ]);
@@ -114,11 +114,28 @@ describe('segmentTurkishText', () => {
     assertExactSlices(text, segments);
   });
 
-  it('does not split on dates, times, decimals, thousands, emails, URLs, or IPv4', () => {
+  it('does not split on dates, times, decimals, thousands, emails, URLs (including extended TLDs), or IPv4', () => {
     const text =
-      '08.12.2026 saat 14.30 itibarıyla 12.500,50 TL ve 3.14 katsayısı ad.soyad@sirket.com.tr ile https://kvkk.gov.tr/a.html üzerinden 192.168.1.1 sunucusuna iletildi.';
+      '08.12.2026 saat 14.30 itibarıyla 12.500,50 TL ve 3.14 katsayısı ad.soyad@sirket.com.tr ile https://kvkk.gov.tr/a.html ve kvkk.bel.tr/duyuru.html üzerinden 192.168.1.1 sunucusuna iletildi. Detaylar https://kvkk.bel.tr/duyuru. İkinci cümle.';
     const segments = segmentTurkishText(text);
-    expect(segments).toHaveLength(1);
+    expect(segments.map((s) => s.text)).toEqual([
+      '08.12.2026 saat 14.30 itibarıyla 12.500,50 TL ve 3.14 katsayısı ad.soyad@sirket.com.tr ile https://kvkk.gov.tr/a.html ve kvkk.bel.tr/duyuru.html üzerinden 192.168.1.1 sunucusuna iletildi.',
+      'Detaylar https://kvkk.bel.tr/duyuru.',
+      'İkinci cümle.',
+    ]);
+    assertExactSlices(text, segments);
+  });
+
+  it('does not split on closing-quote/paren gated rules only when unquoted; splits after closing quotes', () => {
+    const text = 'Belgede "Av." Yazısı geçti. Ayrıca (Prof.) Unvanı tartışıldı. Kural uygulandı.';
+    const segments = segmentTurkishText(text);
+    expect(segments.map((s) => s.text)).toEqual([
+      'Belgede "Av."',
+      'Yazısı geçti.',
+      'Ayrıca (Prof.)',
+      'Unvanı tartışıldı.',
+      'Kural uygulandı.',
+    ]);
     assertExactSlices(text, segments);
   });
 
@@ -132,29 +149,35 @@ describe('segmentTurkishText', () => {
     assertExactSlices(text, segments);
   });
 
-  it('splits on newlines, paragraph breaks, email headers, and list markers', () => {
+  it('keeps single newlines in prose intact while splitting paragraph breaks, email headers, and list markers', () => {
     const text = [
-      'Gönderen: Ali Veli',
-      'Konu: Başvuru',
+      'Gönderen: Ali Veli <ali@ornek.com>',
+      'Konu: Sağlık Raporu',
       'Tarih: 08.12.2026',
+      'Sayın yetkili,',
+      'ekte belgeler yer almaktadır.',
       '',
-      '- İlk madde burada yer alır.',
-      '• İkinci madde burada yer alır.',
-      '1) Üçüncü madde.',
-      '2. Dördüncü madde.',
-      '1987. Yıl başlangıcı.',
+      '- Birinci madde açıklaması',
+      '• İkinci madde açıklaması',
+      '1) Üçüncü madde açıklaması',
+      '2. Dördüncü madde açıklaması',
     ].join('\n');
 
     const segments = segmentTurkishText(text);
-    expect(segments).toHaveLength(8);
-    expect(segments[0].text).toBe('Gönderen: Ali Veli');
-    expect(segments[3].text).toBe('- İlk madde burada yer alır.');
-    expect(segments[6].text).toBe('2. Dördüncü madde.');
-    expect(segments[7].text).toBe('1987. Yıl başlangıcı.');
+    expect(segments.map((s) => s.text)).toEqual([
+      'Gönderen: Ali Veli <ali@ornek.com>',
+      'Konu: Sağlık Raporu',
+      'Tarih: 08.12.2026',
+      'Sayın yetkili,\nekte belgeler yer almaktadır.',
+      '- Birinci madde açıklaması',
+      '• İkinci madde açıklaması',
+      '1) Üçüncü madde açıklaması',
+      '2. Dördüncü madde açıklaması',
+    ]);
     assertExactSlices(text, segments);
   });
 
-  it('soft-splits very long dotless text (~2000+ chars) into manageable chunks with exact slices', () => {
+  it('soft-splits very long dotless text (~2000+ chars) into chunks <= 1800 chars with exact slices', () => {
     const chunk = 'Bu uzun metin parçası herhangi bir noktalama işareti olmadan devam etmektedir, ';
     const text = chunk.repeat(35).trim();
     expect(text.length).toBeGreaterThan(2000);
@@ -162,16 +185,31 @@ describe('segmentTurkishText', () => {
     const segments = segmentTurkishText(text);
     expect(segments.length).toBeGreaterThan(1);
     segments.forEach((seg) => {
-      expect(seg.text.length).toBeLessThanOrEqual(1900);
+      expect(seg.text.length).toBeLessThanOrEqual(1800);
     });
     assertExactSlices(text, segments);
   });
 
-  it('handles the contracted/abbreviated preset document without false splits', () => {
+  it('matches backend segment counts and boundaries for PRESET_DOCUMENTS', () => {
+    const hastanePreset = PRESET_DOCUMENTS.find((p) => p.id === 'hastane-epikriz');
+    expect(hastanePreset).toBeDefined();
+    const hastaneSegments = segmentTurkishText(hastanePreset!.text);
+    expect(hastaneSegments).toHaveLength(4);
+    expect(hastaneSegments[0].text).toContain('ÖZEL ANADOLU TIP MERKEZİ');
+    expect(hastaneSegments[0].text).toContain('Doğum Tarihi: 14.05.1987');
+    assertExactSlices(hastanePreset!.text, hastaneSegments);
+
+    const musteriPreset = PRESET_DOCUMENTS.find((p) => p.id === 'musteri-destek');
+    expect(musteriPreset).toBeDefined();
+    const musteriSegments = segmentTurkishText(musteriPreset!.text);
+    expect(musteriSegments).toHaveLength(6);
+    expect(musteriSegments[3].text).toContain('Merhaba Müşteri Hizmetleri Ekibi,\nT.C. kimlik numaram');
+    assertExactSlices(musteriPreset!.text, musteriSegments);
+
     const stressPreset = PRESET_DOCUMENTS.find((p) => p.id === 'sozlesme-stres-testi');
     expect(stressPreset).toBeDefined();
-    const segments = segmentTurkishText(stressPreset!.text);
-    expect(segments).toHaveLength(5);
-    assertExactSlices(stressPreset!.text, segments);
+    const stressSegments = segmentTurkishText(stressPreset!.text);
+    expect(stressSegments).toHaveLength(5);
+    assertExactSlices(stressPreset!.text, stressSegments);
   });
 });

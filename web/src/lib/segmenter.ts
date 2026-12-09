@@ -1,10 +1,34 @@
 import type { TextSegment } from '../types/kvkk';
 
-const VOWELS = new Set([
-  'a', 'e', 'ı', 'i', 'o', 'ö', 'u', 'ü',
-  'A', 'E', 'I', 'İ', 'O', 'Ö', 'U', 'Ü',
-]);
+const URL_PATTERN =
+  /(?:https?:\/\/|www\.)[^\s<>"'()]+(?<![.,;:!?])|\b[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|net|org|edu|gov|bel|pol|mil|k12|av|dr|gen|biz|info|io|ai|co|tr|app|dev|xyz|de|uk|fr|nl|me)(?:\.tr)?(?:\/[^\s<>"'()]+(?<![.,;:!?]))?/gi;
 
+const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const IPV4_PATTERN = /\b\d{1,3}(?:\.\d{1,3}){3}\b/g;
+const NUMERIC_DOT_PATTERN = /\d+(?:\.\d+)+/g;
+const ELLIPSIS_PATTERN = /\.{2,}/g;
+
+const STRUCTURAL_PATTERNS: readonly RegExp[] = [
+  URL_PATTERN,
+  EMAIL_PATTERN,
+  IPV4_PATTERN,
+  NUMERIC_DOT_PATTERN,
+  ELLIPSIS_PATTERN,
+];
+
+const PARAGRAPH_BREAK_RE = /\r?\n[ \t]*\r?\n+/g;
+const LIST_LINE_RE = /^[ \t]*(?:[-•*]|\d+[.)])[ \t]+\S/;
+const LIST_NUMBER_DOT_RE = /^[ \t]*\d+\./;
+const EMAIL_HEADER_RE =
+  /^[ \t]*(?:Gönderen|Kimden|Alıcı|Kime|Bilgi|CC|BCC|Konu|Tarih|İmza|Ek|Ekler)[ \t]*:/i;
+
+const TR_VOWELS = new Set('aeıioöuüAEIİOÖUÜ');
+const TR_LETTERS = new Set(
+  'abcçdefgğhıijklmnoöprsştuüvyzqwxABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZQWX',
+);
+const TR_TOKEN_CHARS = new Set(
+  'abcçdefgğhıijklmnoöprsştuüvyzqwxABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZQWX0123456789.',
+);
 const VALID_TURKISH_CODAS = new Set([
   'rk', 'rt', 'rp', 'rç', 'rs',
   'lk', 'lt', 'lp', 'lç',
@@ -12,149 +36,138 @@ const VALID_TURKISH_CODAS = new Set([
   'st', 'şt',
 ]);
 
-const TURKISH_LETTER_RE = /^[A-Za-zÇĞİÖŞÜçğıöşü]$/;
-const TURKISH_ALPHA_RE = /^[A-Za-zÇĞİÖŞÜçğıöşü]+$/;
-const TITLECASE_RE = /^[A-ZÇĞİÖŞÜ][a-zçğıöşü]+$/;
-const LOWERCASE_RE = /^[a-zçğıöşü]+$/;
+const TR_ALPHA_RE = /^[A-Za-zÇĞİÖŞÜçğıöşü]+$/;
+const TR_TITLECASE_RE = /^[A-ZÇĞİÖŞÜ][a-zçğıöşü]+$/;
+const TR_LOWERCASE_RE = /^[a-zçğıöşü]+$/;
 
-const PROTECTED_SPAN_PATTERNS: RegExp[] = [
-  // Emails
-  /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
-  // URLs with protocol or www
-  /https?:\/\/[^\s]+/gi,
-  /\bwww\.[^\s]+/gi,
-  // Domains (e.g. kvkk.gov.tr/a.html)
-  /\b[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.(?:com|org|net|edu|gov|tr|io|ai|co)(?:\.[a-z]{2})?(?:\/[^\s]*)?/gi,
-  // IPv4 addresses
-  /\b(?:\d{1,3}\.){3}\d{1,3}\b/g,
-  // Multi-dot numeric spans (dates 08.12.2026, times 14.30, decimals/thousands 12.500,50 / 3.14)
-  /\b\d+(?:\.\d+)+(?:,\d+)?\b/g,
-  // Ellipsis (2 or more dots)
-  /\.{2,}/g,
-];
+const CLOSING_CHARS = new Set(["'", '"', '”', '’', '»', ')', ']']);
+const SENTENCE_START_CHARS = new Set(
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZÇĞİÖŞÜ"\'“‘«([0123456789',
+);
+const UPPER_OR_DIGIT_CHARS = new Set(
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZÇĞİÖŞÜ0123456789',
+);
 
-const MAX_SEGMENT_CHARS = 1800;
-const SOFT_TARGET_CHARS = 1400;
+export const MAX_SPAN_CHARS = 1800;
 
 interface Span {
   start: number;
   end: number;
 }
 
+interface LineSpan {
+  start: number;
+  contentEnd: number;
+  end: number;
+}
+
+/** Lowercase text using Turkish I -> ı and İ -> i rules. */
+export function trLower(value: string): string {
+  return value.replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase();
+}
+
 function isWhitespace(ch: string): boolean {
   return /\s/.test(ch);
 }
 
-function isWordOrDotChar(ch: string): boolean {
-  return /[A-Za-zÇĞİÖŞÜçğıöşü0-9.]/.test(ch);
+function isAsciiDigit(ch: string): boolean {
+  return ch >= '0' && ch <= '9';
 }
 
-function isSentenceStartChar(ch: string): boolean {
-  return /^[A-ZÇĞİÖŞÜ0-9"'“‘«(\[]$/.test(ch);
+function isConsonant(ch: string): boolean {
+  return TR_LETTERS.has(ch) && !TR_VOWELS.has(ch);
 }
 
-function isUpperOrDigit(ch: string): boolean {
-  return /^[A-ZÇĞİÖŞÜ0-9]$/.test(ch);
+function splitLinesWithOffsets(text: string): LineSpan[] {
+  const lines: LineSpan[] = [];
+  let offset = 0;
+
+  while (offset < text.length) {
+    let contentEnd = offset;
+    while (
+      contentEnd < text.length &&
+      text[contentEnd] !== '\n' &&
+      text[contentEnd] !== '\r'
+    ) {
+      contentEnd++;
+    }
+
+    let end = contentEnd;
+    if (end < text.length) {
+      end += text[end] === '\r' && text[end + 1] === '\n' ? 2 : 1;
+    }
+
+    lines.push({ start: offset, contentEnd, end });
+    offset = end;
+  }
+
+  return lines;
 }
 
-function isDigit(ch: string): boolean {
-  return /^[0-9]$/.test(ch);
-}
+function collectStructuralDots(text: string, lines: LineSpan[]): Set<number> {
+  const protectedDots = new Set<number>();
 
-function collectProtectedSpans(slice: string, offset: number): Span[] {
-  const spans: Span[] = [];
-  for (const pattern of PROTECTED_SPAN_PATTERNS) {
+  for (const pattern of STRUCTURAL_PATTERNS) {
     pattern.lastIndex = 0;
     let match: RegExpExecArray | null;
-    while ((match = pattern.exec(slice)) !== null) {
-      spans.push({
-        start: offset + match.index,
-        end: offset + match.index + match[0].length,
-      });
+    while ((match = pattern.exec(text)) !== null) {
+      const spanEnd = match.index + match[0].length;
+      for (let idx = match.index; idx < spanEnd; idx++) {
+        if (text[idx] === '.') {
+          protectedDots.add(idx);
+        }
+      }
     }
   }
 
-  // Rule 1: Line-start numbered list (e.g. "1. ", "2. ", "1987. Yıl...")
-  const listMatch = /^\d+\./.exec(slice);
-  if (listMatch) {
-    spans.push({
-      start: offset,
-      end: offset + listMatch[0].length,
-    });
-  }
-
-  return spans;
-}
-
-function isIndexInSpans(index: number, spans: Span[]): boolean {
-  for (const span of spans) {
-    if (index >= span.start && index < span.end) {
-      return true;
+  // Line-start numbered list markers like "1. Madde..."
+  for (const line of lines) {
+    const lineContent = text.slice(line.start, line.contentEnd);
+    const match = LIST_NUMBER_DOT_RE.exec(lineContent);
+    if (match) {
+      const dotIdx = line.start + match[0].length - 1;
+      if (dotIdx < text.length && text[dotIdx] === '.') {
+        protectedDots.add(dotIdx);
+      }
     }
   }
-  return false;
+
+  return protectedDots;
 }
 
-function getNextContentChar(text: string, nextTokenStart: number, lineEnd: number): string {
-  let idx = nextTokenStart;
-  while (idx < lineEnd && /["'“‘«(\[]/.test(text[idx])) {
-    idx++;
+function extractRawToken(text: string, dotIdx: number): string {
+  let start = dotIdx;
+  while (start > 0 && TR_TOKEN_CHARS.has(text[start - 1])) {
+    start--;
   }
-  return idx < lineEnd ? text[idx] : text[nextTokenStart];
-}
-
-function isFollowedByYear(text: string, nextTokenStart: number, lineEnd: number): boolean {
-  let idx = nextTokenStart;
-  while (idx < lineEnd && /["'“‘«(\[]/.test(text[idx])) {
-    idx++;
-  }
-  let end = idx;
-  while (end < lineEnd && isDigit(text[end])) {
-    end++;
-  }
-  if (end - idx !== 4) {
-    return false;
-  }
-  // Ensure it's a standalone 4-digit year, not part of a dotted/comma number
-  if (end < lineEnd && (text[end] === '.' || text[end] === ',')) {
-    return false;
-  }
-  const year = Number(text.slice(idx, end));
-  return year >= 1850 && year <= 2100;
+  return text.slice(start, dotIdx);
 }
 
 function isProtectedDot(
   text: string,
-  dotIndex: number,
-  lineStart: number,
-  lineEnd: number,
-  nextTokenStart: number,
-  protectedSpans: Span[],
+  dotIdx: number,
+  nextNonWsIdx: number,
+  hasClosingBeforeWs: boolean,
+  structuralDots: Set<number>,
 ): boolean {
-  // Rule 1: Structural dotted spans
-  if (isIndexInSpans(dotIndex, protectedSpans)) {
+  if (structuralDots.has(dotIdx)) {
     return true;
   }
 
-  // Extract rawToken immediately preceding the dot
-  let tokenStart = dotIndex;
-  while (tokenStart > lineStart && isWordOrDotChar(text[tokenStart - 1])) {
-    tokenStart--;
-  }
-  const rawToken = text.slice(tokenStart, dotIndex);
+  const rawToken = extractRawToken(text, dotIdx);
   if (!rawToken) {
-    return true;
+    return false;
   }
 
-  // Rule 3: Multi-dot token (T.C, A.Ş, M.Ö, M.S, K.V.K.K, Ph.D) or single-letter token
+  // 3. Multi-dot (T.C, A.Ş, K.V.K.K, Ph.D) or single-letter token (A, M, K, m, s)
   if (rawToken.includes('.')) {
     return true;
   }
-  if (rawToken.length === 1 && TURKISH_LETTER_RE.test(rawToken)) {
+  if (rawToken.length === 1 && TR_LETTERS.has(rawToken)) {
     return true;
   }
 
-  // Rule 6: General ordinal rule (protect digits except 4-digit years 1850..2100)
+  // 6. General ordinal rule: all digits -> protect unless 4-digit year 1850..2100
   if (/^\d+$/.test(rawToken)) {
     if (rawToken.length === 4) {
       const year = Number(rawToken);
@@ -165,58 +178,137 @@ function isProtectedDot(
     return true;
   }
 
-  const nextChar = getNextContentChar(text, nextTokenStart, lineEnd);
+  if (!TR_ALPHA_RE.test(rawToken)) {
+    return false;
+  }
 
-  // Rule 4: Turkish phonotactic rules
-  if (TURKISH_ALPHA_RE.test(rawToken)) {
-    // 4a: Vowelless alphabetic token (Dr, Yrd, Sn, vb, vs, Ltd, Şti, Cd, Sk, Blv, Bşk, Stj...)
-    let hasVowel = false;
-    for (const ch of rawToken) {
-      if (VOWELS.has(ch)) {
-        hasVowel = true;
-        break;
-      }
+  const nextChar = nextNonWsIdx < text.length ? text[nextNonWsIdx] : '';
+  const nextIsUpperOrDigit = UPPER_OR_DIGIT_CHARS.has(nextChar);
+  const nextIsDigit = isAsciiDigit(nextChar);
+
+  // 4a. Vowelless alphabetic token (Dr, Yrd, Sn, vb, vs, Ltd, Şti, Bşk, Tğm, ...)
+  let hasVowel = false;
+  for (const ch of rawToken) {
+    if (TR_VOWELS.has(ch)) {
+      hasVowel = true;
+      break;
     }
-    if (!hasVowel) {
+  }
+  if (!hasVowel) {
+    return true;
+  }
+
+  // 4b. Illegal Turkish final consonant cluster in 2-5 letter token
+  const tokenLen = rawToken.length;
+  if (
+    tokenLen >= 2 &&
+    tokenLen <= 5 &&
+    isConsonant(rawToken[tokenLen - 1]) &&
+    isConsonant(rawToken[tokenLen - 2]) &&
+    !VALID_TURKISH_CODAS.has(trLower(rawToken.slice(-2)))
+  ) {
+    return true;
+  }
+
+  const isTitle = TR_TITLECASE_RE.test(rawToken);
+
+  // 4c. Initial consonant cluster in 2-5 letter Titlecase token before upper/digit
+  if (
+    !hasClosingBeforeWs &&
+    tokenLen >= 2 &&
+    tokenLen <= 5 &&
+    isTitle &&
+    isConsonant(rawToken[0]) &&
+    isConsonant(rawToken[1]) &&
+    nextIsUpperOrDigit
+  ) {
+    return true;
+  }
+
+  // 5. Short title / label rule (structural)
+  if (!hasClosingBeforeWs) {
+    if (isTitle && tokenLen >= 2 && tokenLen <= 3 && nextIsUpperOrDigit) {
       return true;
     }
-
-    // 4b: Illegal Turkish final consonant cluster (2-5 letter token ending in 2+ consonants not in valid codas)
-    if (rawToken.length >= 2 && rawToken.length <= 5) {
-      const c1 = rawToken[rawToken.length - 2];
-      const c2 = rawToken[rawToken.length - 1];
-      if (!VOWELS.has(c1) && !VOWELS.has(c2)) {
-        const coda = (c1 + c2).toLocaleLowerCase('tr-TR');
-        if (!VALID_TURKISH_CODAS.has(coda)) {
-          return true;
-        }
-      }
-
-      // 4c: Initial consonant cluster in Titlecase token followed by uppercase Turkish letter or digit
-      if (
-        TITLECASE_RE.test(rawToken) &&
-        !VOWELS.has(rawToken[0]) &&
-        !VOWELS.has(rawToken[1]) &&
-        isUpperOrDigit(nextChar)
-      ) {
-        return true;
-      }
-    }
-
-    // Rule 5: Structural short title / label rule
-    if (TITLECASE_RE.test(rawToken)) {
-      if (rawToken.length >= 2 && rawToken.length <= 3 && isUpperOrDigit(nextChar)) {
-        return true;
-      }
-      if (rawToken.length === 4 && isDigit(nextChar) && !isFollowedByYear(text, nextTokenStart, lineEnd)) {
-        return true;
-      }
-    } else if (LOWERCASE_RE.test(rawToken) && rawToken.length <= 3 && isDigit(nextChar)) {
+    if (
+      nextIsDigit &&
+      ((isTitle && tokenLen <= 4) ||
+        (TR_LOWERCASE_RE.test(rawToken) && tokenLen <= 3))
+    ) {
       return true;
     }
   }
 
   return false;
+}
+
+function collectSplitPoints(
+  text: string,
+  lines: LineSpan[],
+  structuralDots: Set<number>,
+): number[] {
+  const splits = new Set<number>([0, text.length]);
+
+  // 1. Paragraph breaks (\r?\n[ \t]*\r?\n+)
+  PARAGRAPH_BREAK_RE.lastIndex = 0;
+  let paragraphMatch: RegExpExecArray | null;
+  while ((paragraphMatch = PARAGRAPH_BREAK_RE.exec(text)) !== null) {
+    splits.add(paragraphMatch.index);
+    splits.add(paragraphMatch.index + paragraphMatch[0].length);
+  }
+
+  // 2. Line-start bullets/numbered lists and email headers
+  let prevWasHeader = false;
+  for (const line of lines) {
+    const lineStripped = text.slice(line.start, line.contentEnd);
+    const isHeader = EMAIL_HEADER_RE.test(lineStripped);
+    const isList = LIST_LINE_RE.test(lineStripped);
+
+    if (isHeader || isList || prevWasHeader) {
+      splits.add(line.start);
+    }
+    if (isHeader) {
+      splits.add(line.contentEnd);
+    }
+
+    prevWasHeader = isHeader;
+  }
+
+  // 3. Sentence-ending punctuation (. ! ?) with right-context gate
+  const n = text.length;
+  let i = 0;
+  while (i < n) {
+    const ch = text[i];
+    if (ch === '.' || ch === '!' || ch === '?') {
+      let j = i + 1;
+      while (j < n && CLOSING_CHARS.has(text[j])) {
+        j++;
+      }
+      const hasClosing = j > i + 1;
+
+      if (j < n && isWhitespace(text[j])) {
+        let k = j;
+        while (k < n && isWhitespace(text[k])) {
+          k++;
+        }
+        if (k < n && SENTENCE_START_CHARS.has(text[k])) {
+          if (
+            ch !== '.' ||
+            !isProtectedDot(text, i, k, hasClosing, structuralDots)
+          ) {
+            splits.add(j);
+          }
+        } else if (k === n) {
+          splits.add(j);
+        }
+      }
+      i = j;
+      continue;
+    }
+    i++;
+  }
+
+  return Array.from(splits).sort((a, b) => a - b);
 }
 
 function trimSpan(text: string, start: number, end: number): Span | null {
@@ -231,115 +323,65 @@ function trimSpan(text: string, start: number, end: number): Span | null {
   return s < e ? { start: s, end: e } : null;
 }
 
-function softSplitSpan(text: string, start: number, end: number): Span[] {
-  if (end - start <= MAX_SEGMENT_CHARS) {
-    const trimmed = trimSpan(text, start, end);
-    return trimmed ? [trimmed] : [];
+function softSplitLongSpan(
+  text: string,
+  start: number,
+  end: number,
+  maxChars: number = MAX_SPAN_CHARS,
+): Span[] {
+  if (end - start <= maxChars) {
+    return [{ start, end }];
   }
 
-  const result: Span[] = [];
-  let cursor = start;
+  const chunks: Span[] = [];
+  let cur = start;
+  const minAdvance = Math.max(1, Math.floor(maxChars / 3));
 
-  while (end - cursor > MAX_SEGMENT_CHARS) {
-    const windowEnd = Math.min(end, cursor + SOFT_TARGET_CHARS);
-    const minBreak = cursor + Math.floor(SOFT_TARGET_CHARS * 0.5);
+  while (cur < end) {
+    const trimmed = trimSpan(text, cur, end);
+    if (!trimmed) {
+      break;
+    }
+    cur = trimmed.start;
+    const remEnd = trimmed.end;
 
+    if (remEnd - cur <= maxChars) {
+      chunks.push({ start: cur, end: remEnd });
+      break;
+    }
+
+    const windowEnd = Math.min(remEnd, cur + maxChars);
     let splitAt = -1;
-    for (const delimiter of [';', ',']) {
-      const idx = text.lastIndexOf(delimiter, windowEnd);
-      if (idx >= minBreak) {
-        splitAt = idx + 1;
+
+    for (const delim of [';', ',']) {
+      const pos = text.lastIndexOf(delim, windowEnd - 1);
+      if (pos >= cur + minAdvance) {
+        splitAt = pos + 1;
         break;
       }
     }
 
     if (splitAt === -1) {
-      for (let i = windowEnd; i >= minBreak; i--) {
-        if (isWhitespace(text[i])) {
-          splitAt = i;
+      for (let pos = windowEnd; pos >= cur + minAdvance; pos--) {
+        if (pos < remEnd && isWhitespace(text[pos])) {
+          splitAt = pos;
           break;
         }
       }
     }
 
-    if (splitAt === -1) {
+    if (splitAt <= cur) {
       splitAt = windowEnd;
     }
 
-    const trimmed = trimSpan(text, cursor, splitAt);
-    if (trimmed) {
-      result.push(trimmed);
+    const part = trimSpan(text, cur, splitAt);
+    if (part) {
+      chunks.push(part);
     }
-    cursor = splitAt;
-    while (cursor < end && isWhitespace(text[cursor])) {
-      cursor++;
-    }
+    cur = splitAt;
   }
 
-  const tail = trimSpan(text, cursor, end);
-  if (tail) {
-    result.push(tail);
-  }
-
-  return result;
-}
-
-function splitLineIntoSpans(text: string, lineStart: number, lineEnd: number): Span[] {
-  const lineSlice = text.slice(lineStart, lineEnd);
-  const protectedSpans = collectProtectedSpans(lineSlice, lineStart);
-  const rawSpans: Span[] = [];
-
-  let segStart = lineStart;
-  let i = lineStart;
-
-  while (i < lineEnd) {
-    const ch = text[i];
-    if (ch === '.' || ch === '!' || ch === '?') {
-      // Skip optional closing quotes or parentheses right after terminal punctuation
-      let afterPunct = i + 1;
-      while (afterPunct < lineEnd && /["'”’»)\]]/.test(text[afterPunct])) {
-        afterPunct++;
-      }
-
-      // Rule 2: Right-context gate (must be followed by whitespace + sentence-start char)
-      if (afterPunct < lineEnd && isWhitespace(text[afterPunct])) {
-        let nextTokenStart = afterPunct;
-        while (nextTokenStart < lineEnd && isWhitespace(text[nextTokenStart])) {
-          nextTokenStart++;
-        }
-
-        if (nextTokenStart < lineEnd && isSentenceStartChar(text[nextTokenStart])) {
-          if (
-            ch === '.' &&
-            isProtectedDot(text, i, lineStart, lineEnd, nextTokenStart, protectedSpans)
-          ) {
-            i++;
-            continue;
-          }
-
-          const trimmed = trimSpan(text, segStart, afterPunct);
-          if (trimmed) {
-            rawSpans.push(trimmed);
-          }
-          segStart = nextTokenStart;
-          i = nextTokenStart;
-          continue;
-        }
-      }
-    }
-    i++;
-  }
-
-  const tail = trimSpan(text, segStart, lineEnd);
-  if (tail) {
-    rawSpans.push(tail);
-  }
-
-  const finalSpans: Span[] = [];
-  for (const span of rawSpans) {
-    finalSpans.push(...softSplitSpan(text, span.start, span.end));
-  }
-  return finalSpans;
+  return chunks;
 }
 
 /**
@@ -347,25 +389,28 @@ function splitLineIntoSpans(text: string, lineStart: number, lineEnd: number): S
  * and structural boundary rules without a hardcoded abbreviation dictionary.
  * Preserves exact UTF-16 character offsets so `text.slice(seg.start, seg.end) === seg.text`.
  */
-export function segmentTurkishText(text: string): TextSegment[] {
+export function segmentTurkishText(
+  text: string,
+  maxSpanChars: number = MAX_SPAN_CHARS,
+): TextSegment[] {
   if (!text || !text.trim()) {
     return [];
   }
 
-  const spans: Span[] = [];
-  let lineStart = 0;
+  const lines = splitLinesWithOffsets(text);
+  const structuralDots = collectStructuralDots(text, lines);
+  const splits = collectSplitPoints(text, lines, structuralDots);
 
-  for (let i = 0; i <= text.length; i++) {
-    if (i === text.length || text[i] === '\n') {
-      const trimmedLine = trimSpan(text, lineStart, i);
-      if (trimmedLine) {
-        spans.push(...splitLineIntoSpans(text, trimmedLine.start, trimmedLine.end));
-      }
-      lineStart = i + 1;
+  const rawSpans: Span[] = [];
+  for (let idx = 0; idx < splits.length - 1; idx++) {
+    const trimmed = trimSpan(text, splits[idx], splits[idx + 1]);
+    if (!trimmed) {
+      continue;
     }
+    rawSpans.push(...softSplitLongSpan(text, trimmed.start, trimmed.end, maxSpanChars));
   }
 
-  return spans.map((span, index) => ({
+  return rawSpans.map((span, index) => ({
     index,
     text: text.slice(span.start, span.end),
     start: span.start,

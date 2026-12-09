@@ -71,7 +71,7 @@ Python çıkarım bağımlılıkları ile React/Vite ön yüzünü birbirinden i
 
 ## Öne Çıkan Özellikler
 
-- **Kullanıcı Metni Odaklı Sade Çalışma Alanı:** Açılışta boş metin editörü ve `.txt` sürükle-bırak/yükleme alanı ön plandadır; hazır örnekler ikincil **Örnek dene** menüsünde yer alır. Belge adı boş bırakıldığında metnin ilk satırından otomatik türetilir.
+- **Kullanıcı Metni Odaklı Sade Çalışma Alanı:** Açılışta boş metin editörü ve `.txt` sürükle-bırak/yükleme alanı ön plandadır; hazır örnekler ikincil **Örnek dene** menüsünde yer alır. Belge adı yüklenen `.txt` dosya adından veya seçilen örnekten alınır; metin doğrudan yapıştırıldığında ilk satırdan otomatik türetilir.
 - **Sıcak Editoryal Aydınlık & Karanlık Mod:** `kvkk_theme` (`LocalStorage`) ve `prefers-color-scheme` desteği ile FOUC (beyaz parlama) olmadan sınıf tabanlı (`html.dark`) tema geçişi sunar.
 - **Genel Türkçe Fonotaktik & Yapısal Cümle Bölümleyici:** Sabit kısaltma sözlüğü kullanmadan; sesli harf içermeyen tokenlar (`Dr.`, `Ltd.`, `Şti.`, `Bşk.`), geçersiz Türkçe son ünsüz kümeleri (`Uzm.`, `Ecz.`, `Ünv.`, `Alb.`), baş ünsüz kümeleri (`Prof.`), kısa unvan/etiket yapıları (`Av. Ayşe`, `Huk. Fak.`, `No. 12`), çok noktalı ifadeler (`T.C.`, `K.V.K.K.`), tarih/saat/sayı/URL/e-posta örüntüleri ve genel sıra sayısı/yıl ayrımı (`12. İş Mahkemesi` vs `1987. Yeni...`) üzerinden doğru cümle sınırları çıkarır.
 - **24 KVKK Kategorisi (Madde 5 & Madde 6):** 10 Özel Nitelikli kategori (`saglik`, `biyometrik`, `genetik`, `ceza_mahkumiyeti`, `cinsel_hayat`, `dernek_vakif_sendika`, `din_felsefi_inanc`, `irk_etnik`, `kilik_kiyafet`, `siyasi_dusunce`) ve 14 Genel Nitelikli kategori (`kimlik`, `iletisim`, `finans`, `ozluk`, `mesleki_deneyim`, `musteri_islem`, `hukuki_islem`, `islem_guvenligi`, `lokasyon`, `arac`, `fiziksel_mekan_guvenligi`, `gorsel_isitsel`, `pazarlama`, `risk_yonetimi`).
@@ -123,18 +123,22 @@ npm run build
 
 ### 3. Backend API (`api/`) Kurulumu ve Test
 
+Proje kök dizininden (`03-web-gelistirme-yapay-zeka/`):
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ./api pytest httpx
+pip install -e ./api uvicorn pytest httpx
 cd api
 uvicorn app.main:app --reload --port 8000
 ```
 
-Backend testleri:
+*(Alternatif olarak `cd api && pip install -e . uvicorn pytest httpx` komutu `api/pyproject.toml` bağımlılıklarını editable olarak kurar; `uvicorn` yerel geliştirme sunucusu, `pytest` ve `httpx` ise test paketi içindir.)*
+
+Backend testleri (`api/` dizininden):
 
 ```bash
-../.venv/bin/python -m pytest
+cd api && ../.venv/bin/python -m pytest
 ```
 
 Yerel geliştirmede `web/.env.local` dosyasında `API_BASE_URL=http://127.0.0.1:8000` (ve gerekiyorsa `API_INTERNAL_KEY`) tanımlandığında Vite geliştirme sunucusu `/api/*` isteklerini yerel FastAPI servisine yönlendirir. Production ortamında `API_BASE_URL` ve `API_INTERNAL_KEY` yalnızca sunucu ortam değişkeni olarak saklanır; tarayıcı paketine gömülmez.
