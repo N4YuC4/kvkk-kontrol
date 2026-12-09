@@ -20,7 +20,7 @@ const PARAGRAPH_BREAK_RE = /\r?\n[ \t]*\r?\n+/g;
 const LIST_LINE_RE = /^[ \t]*(?:[-•*]|\d+[.)])[ \t]+\S/;
 const LIST_NUMBER_DOT_RE = /^[ \t]*\d+\./;
 const EMAIL_HEADER_RE =
-  /^[ \t]*(?:Gönderen|Kimden|Alıcı|Kime|Bilgi|CC|BCC|Konu|Tarih|İmza|Ek|Ekler)[ \t]*:/i;
+  /^[ \t]*(?:gönderen|k[iı]mden|al[iı]c[iı]|k[iı]me|b[iı]lg[iı]|cc|bcc|konu|tar[iı]h|[iı]mza|ek|ekler)[ \t]*:/;
 
 const TR_VOWELS = new Set('aeıioöuüAEIİOÖUÜ');
 const TR_LETTERS = new Set(
@@ -261,7 +261,7 @@ function collectSplitPoints(
   let prevWasHeader = false;
   for (const line of lines) {
     const lineStripped = text.slice(line.start, line.contentEnd);
-    const isHeader = EMAIL_HEADER_RE.test(lineStripped);
+    const isHeader = EMAIL_HEADER_RE.test(trLower(lineStripped));
     const isList = LIST_LINE_RE.test(lineStripped);
 
     if (isHeader || isList || prevWasHeader) {
@@ -374,6 +374,17 @@ function softSplitLongSpan(
       splitAt = windowEnd;
     }
 
+    if (
+      splitAt > cur + 1 &&
+      splitAt < remEnd &&
+      text.charCodeAt(splitAt - 1) >= 0xd800 &&
+      text.charCodeAt(splitAt - 1) <= 0xdbff &&
+      text.charCodeAt(splitAt) >= 0xdc00 &&
+      text.charCodeAt(splitAt) <= 0xdfff
+    ) {
+      splitAt--;
+    }
+
     const part = trimSpan(text, cur, splitAt);
     if (part) {
       chunks.push(part);
@@ -393,6 +404,9 @@ export function segmentTurkishText(
   text: string,
   maxSpanChars: number = MAX_SPAN_CHARS,
 ): TextSegment[] {
+  if (!Number.isFinite(maxSpanChars) || maxSpanChars <= 0) {
+    throw new RangeError('maxSpanChars must be a positive number');
+  }
   if (!text || !text.trim()) {
     return [];
   }

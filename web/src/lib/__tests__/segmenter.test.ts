@@ -211,5 +211,61 @@ describe('segmentTurkishText', () => {
     const stressSegments = segmentTurkishText(stressPreset!.text);
     expect(stressSegments).toHaveLength(5);
     assertExactSlices(stressPreset!.text, stressSegments);
+
+    const ikPreset = PRESET_DOCUMENTS.find((p) => p.id === 'ik-basvuru-adli-sicil');
+    expect(ikPreset).toBeDefined();
+    const ikSegments = segmentTurkishText(ikPreset!.text);
+    expect(ikSegments).toHaveLength(4);
+    assertExactSlices(ikPreset!.text, ikSegments);
+
+    const temizPreset = PRESET_DOCUMENTS.find((p) => p.id === 'temiz-aydinlatma');
+    expect(temizPreset).toBeDefined();
+    const temizSegments = segmentTurkishText(temizPreset!.text);
+    expect(temizSegments).toHaveLength(4);
+    assertExactSlices(temizPreset!.text, temizSegments);
+  });
+
+  it('splits Turkish uppercase and lowercase email headers identically to Python', () => {
+    const text = [
+      'KİMDEN: Ali',
+      'ALICI: Veli',
+      'KİME: Ayşe',
+      'BİLGİ: Can',
+      'TARİH: 01.01.2026',
+      'İMZA: Ece',
+      'imza: Ece',
+      'IMZA: Ece',
+      'Merhaba.',
+    ].join('\n');
+
+    const segments = segmentTurkishText(text);
+    expect(segments.map((s) => s.text)).toEqual([
+      'KİMDEN: Ali',
+      'ALICI: Veli',
+      'KİME: Ayşe',
+      'BİLGİ: Can',
+      'TARİH: 01.01.2026',
+      'İMZA: Ece',
+      'imza: Ece',
+      'IMZA: Ece',
+      'Merhaba.',
+    ]);
+    assertExactSlices(text, segments);
+  });
+
+  it('guards non-positive maxSpanChars and avoids splitting UTF-16 surrogate pairs', () => {
+    expect(() => segmentTurkishText('Deneme.', 0)).toThrow(RangeError);
+    expect(() => segmentTurkishText('Deneme.', -5)).toThrow(RangeError);
+
+    const emojis = '😀'.repeat(5);
+    const segments = segmentTurkishText(emojis, 5);
+    expect(segments.map((s) => s.text).join('')).toBe(emojis);
+    segments.forEach((seg) => {
+      for (const ch of seg.text) {
+        const code = ch.codePointAt(0)!;
+        expect(code).toBe(0x1f600);
+      }
+    });
+    assertExactSlices(emojis, segments);
   });
 });

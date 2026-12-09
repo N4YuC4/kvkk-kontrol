@@ -135,7 +135,7 @@ uvicorn app.main:app --reload --port 8000
 
 *(Alternatif olarak `cd api && pip install -e . uvicorn pytest httpx` komutu `api/pyproject.toml` bağımlılıklarını editable olarak kurar; `uvicorn` yerel geliştirme sunucusu, `pytest` ve `httpx` ise test paketi içindir.)*
 
-Backend testleri (`api/` dizininden):
+Backend testleri (proje kök dizininden `03-web-gelistirme-yapay-zeka/`):
 
 ```bash
 cd api && ../.venv/bin/python -m pytest
