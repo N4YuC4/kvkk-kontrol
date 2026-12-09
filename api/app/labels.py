@@ -15,7 +15,7 @@ MODEL_BENCHMARK = {
     "micro_f1": 0.8162,
     "macro_f1": 0.7918,
     "exact_match": 0.6211,
-    "binary_accuracy": 0.9281,
+    "binary_accuracy": 0.9230,
 }
 
 

@@ -29,7 +29,7 @@ def test_metadata_endpoint() -> None:
     assert data["model"]["benchmark"]["micro_f1"] == 0.8162
     assert data["model"]["benchmark"]["macro_f1"] == 0.7918
     assert data["model"]["benchmark"]["exact_match"] == 0.6211
-    assert data["model"]["benchmark"]["binary_accuracy"] == 0.9281
+    assert data["model"]["benchmark"]["binary_accuracy"] == 0.9230
     assert data["profiles"] == ["optimized", "strict", "lenient"]
 
     categories = data["categories"]

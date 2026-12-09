@@ -70,7 +70,7 @@ describe('kvkkApi service', () => {
             quantization: 'int8',
             size_mib: 65.41,
             max_length: 512,
-            benchmark: { micro_f1: 0.8162, macro_f1: 0.7918, exact_match: 0.6211, binary_accuracy: 0.9281 },
+            benchmark: { micro_f1: 0.8162, macro_f1: 0.7918, exact_match: 0.6211, binary_accuracy: 0.9230 },
           },
           profiles: ['optimized', 'strict', 'lenient'],
           categories: [],
