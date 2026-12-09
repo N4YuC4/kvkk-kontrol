@@ -233,28 +233,49 @@ export async function predictBatch(
   };
 }
 
+function roundHalfToEven(value: number): number {
+  const floored = Math.floor(value);
+  const frac = value - floored;
+  if (Math.abs(frac - 0.5) < 1e-9) {
+    return floored % 2 === 0 ? floored : floored + 1;
+  }
+  return Math.round(value);
+}
+
+/** Match backend `_compute_document_risk_score` for >50,000-char chunked fallback. */
 function computeChunkedRiskScore(
   riskLevel: RiskLevel,
   segmentCount: number,
   flaggedCount: number,
-  specialCount: number,
-  uniqueCategories: number,
+  uniqueSpecialCount: number,
+  uniqueGenelCount: number,
+  maxProb: number,
   maxSpecialProb: number,
 ): number {
-  if (riskLevel === 'clean' || segmentCount === 0) {
+  if (riskLevel === 'clean' || flaggedCount === 0 || segmentCount === 0) {
     return 0;
   }
-  const flaggedRatio = flaggedCount / segmentCount;
+  const flaggedRatio = flaggedCount / Math.max(1, segmentCount);
   if (riskLevel === 'critical') {
-    const base = 70;
-    const specialBonus = Math.min(20, specialCount * 5 + Math.round(maxSpecialProb * 10));
-    const breadthBonus = Math.min(10, uniqueCategories * 2);
-    return Math.min(100, base + specialBonus + breadthBonus);
+    const effectiveSpecialProb = uniqueSpecialCount > 0 ? maxSpecialProb : maxProb;
+    const score =
+      75 +
+      Math.min(uniqueSpecialCount, 4) * 5 +
+      Math.min(uniqueGenelCount, 5) +
+      roundHalfToEven(effectiveSpecialProb * 4);
+    return Math.min(100, score);
   }
   if (riskLevel === 'high') {
-    return Math.min(69, Math.round(45 + flaggedRatio * 15 + uniqueCategories * 3));
+    const score =
+      55 + Math.min(uniqueGenelCount, 6) * 3 + roundHalfToEven(flaggedRatio * 6);
+    return Math.min(79, score);
   }
-  return Math.min(44, Math.round(18 + flaggedRatio * 20 + uniqueCategories * 4));
+  const score =
+    22 +
+    uniqueGenelCount * 10 +
+    roundHalfToEven(flaggedRatio * 10) +
+    roundHalfToEven(maxProb * 5);
+  return Math.min(54, score);
 }
 
 export async function analyzeDocument(
@@ -306,6 +327,7 @@ export async function analyzeDocument(
   let flaggedCount = 0;
   let specialCount = 0;
   let hasSpecial = false;
+  let maxProb = 0;
   let maxSpecialProb = 0;
 
   const categoryAgg = new Map<
@@ -323,6 +345,9 @@ export async function analyzeDocument(
 
     for (const score of pred.scores) {
       if (score.detected) {
+        if (score.probability > maxProb) {
+          maxProb = score.probability;
+        }
         if (score.tier === 'ozel_nitelikli' && score.probability > maxSpecialProb) {
           maxSpecialProb = score.probability;
         }
@@ -377,6 +402,11 @@ export async function analyzeDocument(
           ? 'high'
           : 'medium';
 
+  const uniqueSpecialCount = detectedCategories.filter(
+    (c) => c.tier === 'ozel_nitelikli',
+  ).length;
+  const uniqueGenelCount = detectedCategories.length - uniqueSpecialCount;
+
   return {
     summary: {
       segment_count: segmentResults.length,
@@ -389,8 +419,9 @@ export async function analyzeDocument(
         docRisk,
         segmentResults.length,
         flaggedCount,
-        specialCount,
-        categoryAgg.size,
+        uniqueSpecialCount,
+        uniqueGenelCount,
+        maxProb,
         maxSpecialProb,
       ),
       detected_categories: detectedCategories,

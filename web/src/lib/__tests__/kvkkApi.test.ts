@@ -17,22 +17,32 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function makePredictItem(text: string, detected: string[] = [], special = false): PredictResponse {
+function makePredictItem(
+  text: string,
+  detected: string[] = [],
+  special = false,
+  probability = 0.9,
+): PredictResponse {
+  const specialSet = new Set(['saglik', 'biyometrik', 'genetik']);
+  const hasSpecial = special || detected.some((k) => specialSet.has(k));
   return {
     text,
     has_kvkk: detected.length > 0,
-    has_special_category: special,
-    risk_level: special ? 'critical' : detected.length > 0 ? 'medium' : 'clean',
+    has_special_category: hasSpecial,
+    risk_level: hasSpecial ? 'critical' : detected.length >= 3 ? 'high' : detected.length > 0 ? 'medium' : 'clean',
     detected,
-    scores: detected.map((key, idx) => ({
-      id: idx,
-      key,
-      label_tr: key === 'saglik' ? 'Sağlık Bilgisi' : key,
-      tier: special ? 'ozel_nitelikli' : 'genel',
-      probability: 0.9,
-      threshold: 0.5,
-      detected: true,
-    })),
+    scores: detected.map((key, idx) => {
+      const isSpecialKey = special || specialSet.has(key);
+      return {
+        id: idx,
+        key,
+        label_tr: key === 'saglik' ? 'Sağlık Bilgisi' : key,
+        tier: isSpecialKey ? 'ozel_nitelikli' : 'genel',
+        probability,
+        threshold: 0.5,
+        detected: true,
+      };
+    }),
     latency_ms: 4,
   };
 }
@@ -195,6 +205,64 @@ describe('kvkkApi service', () => {
     expect(longText.slice(longRes.segments[0].start, longRes.segments[0].end)).toBe(
       longRes.segments[0].text,
     );
+  });
+
+  it('computes chunked risk_score matching backend _compute_document_risk_score across tiers', async () => {
+    const sentence = 'Bu cümle uzun doküman testi için oluşturulmuştur. ';
+    const longText = sentence.repeat(1100); // > 50,000 chars, 1100 segments
+
+    // Case 1: medium (1 genel category on all segments, prob=0.9)
+    // Backend: min(54, 22 + 1*10 + round(1.0*10) + round(0.9*5)) = 22 + 10 + 10 + 4 = 46
+    const mediumFetch = vi.fn().mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { texts: string[] };
+      return jsonResponse({
+        results: body.texts.map((t) => makePredictItem(t, ['kimlik'], false, 0.9)),
+        total_latency_ms: 10,
+      });
+    });
+    vi.stubGlobal('fetch', mediumFetch);
+    const medRes = await analyzeDocument({ text: longText }, { baseUrl: 'https://api.example.com' });
+    expect(medRes.summary.risk_level).toBe('medium');
+    expect(medRes.summary.risk_score).toBe(46);
+
+    // Case 2: high (3 genel categories across half of segments, prob=0.9)
+    // Backend: min(79, 55 + min(3,6)*3 + round(0.5*6)) = 55 + 9 + 3 = 67
+    let globalIdx = 0;
+    const highFetch = vi.fn().mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { texts: string[] };
+      return jsonResponse({
+        results: body.texts.map((t) => {
+          const flagged = globalIdx++ % 2 === 0;
+          return makePredictItem(t, flagged ? ['kimlik', 'iletisim', 'finans'] : [], false, 0.9);
+        }),
+        total_latency_ms: 10,
+      });
+    });
+    vi.stubGlobal('fetch', highFetch);
+    const highRes = await analyzeDocument({ text: longText }, { baseUrl: 'https://api.example.com' });
+    expect(highRes.summary.risk_level).toBe('high');
+    expect(highRes.summary.risk_score).toBe(67);
+
+    // Case 3: critical (1 special + 2 genel categories, max_special_prob=0.9)
+    // Backend: min(100, 75 + min(1,4)*5 + min(2,5) + round(0.9*4)) = 75 + 5 + 2 + 4 = 86
+    let critSeen = false;
+    const critFetch = vi.fn().mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as { texts: string[] };
+      return jsonResponse({
+        results: body.texts.map((t) => {
+          if (!critSeen) {
+            critSeen = true;
+            return makePredictItem(t, ['saglik', 'kimlik', 'iletisim'], false, 0.9);
+          }
+          return makePredictItem(t, [], false, 0.9);
+        }),
+        total_latency_ms: 10,
+      });
+    });
+    vi.stubGlobal('fetch', critFetch);
+    const critRes = await analyzeDocument({ text: longText }, { baseUrl: 'https://api.example.com' });
+    expect(critRes.summary.risk_level).toBe('critical');
+    expect(critRes.summary.risk_score).toBe(86);
   });
 
   it('aborts request when timeoutMs expires', async () => {

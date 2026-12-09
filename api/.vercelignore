@@ -6,3 +6,5 @@ tests/
 *.pyc
 .env.local
 .vercel/
+*.egg-info/
+build/
