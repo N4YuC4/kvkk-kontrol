@@ -34,29 +34,13 @@ export function TopBar({
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2.5">
-            <span
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#0F766E]/20 bg-[#0F766E] text-white dark:border-[#2DD4BF]/25"
-              aria-hidden="true"
-            >
-              <svg
-                width="17"
-                height="17"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M4 7V5a1 1 0 0 1 1-1h2" />
-                <path d="M17 4h2a1 1 0 0 1 1 1v2" />
-                <path d="M20 17v2a1 1 0 0 1-1 1h-2" />
-                <path d="M7 20H5a1 1 0 0 1-1-1v-2" />
-                <line x1="7" y1="12" x2="17" y2="12" />
-                <line x1="9" y1="8.5" x2="15" y2="8.5" />
-                <line x1="9" y1="15.5" x2="13" y2="15.5" />
-              </svg>
-            </span>
+            <img
+              src="/favicon.png"
+              alt=""
+              width={32}
+              height={32}
+              className="h-8 w-8 shrink-0"
+            />
             <span className="text-[17px] font-semibold tracking-tight text-[#141413] dark:text-[#F3F1EC]">
               KVKK Kontrol
             </span>

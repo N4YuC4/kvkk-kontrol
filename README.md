@@ -1,5 +1,7 @@
 # KVKK Kontrol — Kişisel Veri Tarama ve Maskeleme
 
+<img src="docs/kvkk-kontrol-logo.png" alt="KVKK Kontrol logosu" width="340" />
+
 **KVKK Kontrol**, paylaşmadan önce Türkçe metinlerdeki **6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK)** kapsamındaki kişisel verileri (**Madde 5**) ve özel nitelikli verileri (**Madde 6**) tespit eden, risk düzeyini özetleyen ve tek tıkla maskeleyen bir ön kontrol web uygulamasıdır.
 
 Uygulama; 24 kategorili nicemlenmiş **INT8 ONNX** çıkarım servisi (`api/`, sunucu tarafı `/api/*` proxy arkasında) ile kullanıcı metni odaklı, sade Türkçe React/TypeScript arayüzünden (`kvkk-kontrol`) oluşur.
