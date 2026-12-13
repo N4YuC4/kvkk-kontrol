@@ -104,14 +104,14 @@ Python çıkarım bağımlılıkları ile React/Vite ön yüzünü birbirinden i
 
 ### 1. Ön Gereksinimler
 
-- Node.js 20+ ve npm
+- Node.js 24.15.0 veya daha yeni bir 24.x sürümü ve npm. Kilit dosyasındaki tarayıcı test bağımlılıkları bu tabanı gerektirir.
 - Python 3.12+ (yerel API çalıştırmak için)
 
 ### 2. Frontend (`web/`) Kurulumu, Test ve Derleme
 
 ```bash
 cd web
-npm install
+npm ci
 cp .env.example .env.local
 npm run dev
 ```
